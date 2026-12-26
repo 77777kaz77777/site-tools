@@ -1,0 +1,80 @@
+name: Zensical Pages
+
+on:
+  workflow_call:
+    inputs:
+      prebuild:
+        type: string
+        required: false
+        default: ''   # run before `zensical build`
+      postbuild:
+        type: string
+        required: false
+        default: ''   # run after redirects, before finish_site
+      redirects:
+        type: string
+        required: false
+        default: 'redirects.yml'
+      python-version:
+        type: string
+        required: false
+        default: '3.x'
+      tools-ref:
+        type: string
+        required: false
+        default: 'v1'  # keep equal to the @ref used to call this workflow
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: 77777kaz77777/site-tools
+          ref: ${{ inputs.tools-ref }}
+          path: .site-tools
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python-version }}
+      - run: pip install -r .site-tools/requirements.txt
+      - name: Pre-build
+        if: inputs.prebuild != ''
+        env:
+          CMD: ${{ inputs.prebuild }}
+        run: bash -euo pipefail -c "$CMD"
+      - run: zensical build
+      - name: Redirect pages for moved pages
+        env:
+          REDIRECTS: ${{ inputs.redirects }}
+        run: python .site-tools/scripts/generate_redirects.py site --config "$REDIRECTS"
+      - name: Post-build
+        if: inputs.postbuild != ''
+        env:
+          CMD: ${{ inputs.postbuild }}
+        run: bash -euo pipefail -c "$CMD"
+      - name: Link previews, 404 page, keyboard fixes
+        run: python .site-tools/scripts/finish_site.py site
+      - name: Make sure the tooling checkout was not published
+        run: test ! -e site/.site-tools
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/
+
+  # Separate job, so re-running a failed deploy doesn't upload a second artifact
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
