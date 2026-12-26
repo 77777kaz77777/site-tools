@@ -34,7 +34,7 @@ TEMPLATE = """<!doctype html>
 
 def built_url(site: Path, base: str, page_md: str) -> str:
     """The URL the build gave a .md page (directory or .html style)."""
-    stem = page_md[:-3] if page_md.endswith(".md") else page_md
+    stem = page_md.removesuffix(".md")
     if stem == "index":
         return base
     if (site / stem / "index.html").exists():
